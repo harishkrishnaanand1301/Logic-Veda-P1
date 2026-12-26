@@ -1,0 +1,190 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum AreaType {
+  OPEN
+  AC
+}
+enum Role {
+  ADMIN
+  SHIFT_MANAGER
+  CAPTAIN
+  CASHIER
+  KITCHEN
+  VIEWER
+}
+enum Channel {
+  COUNTER
+  CAPTAIN
+  TABLE_QR
+  ORDER_DESK
+}
+
+model Company {
+  id   String @id @default(uuid())
+  name String
+}
+
+model Outlet {
+  id        String @id @default(uuid())
+  companyId String
+  code      String
+  name      String
+  @@unique([companyId, code])
+}
+
+model DiningTable {
+  id          String   @id @default(uuid())
+  outletId    String
+  areaType    AreaType
+  tableNumber Int
+  active      Boolean  @default(true)
+  @@unique([outletId, tableNumber])
+}
+
+model User {
+  id             String    @id @default(uuid())
+  companyId      String
+  outletId       String?
+  name           String
+  loginId        String    @unique
+  credentialHash String
+  role           Role
+  active         Boolean   @default(true)
+  failedAttempts Int       @default(0)
+  lockedUntil    DateTime?
+}
+
+model Station {
+  id       String @id @default(uuid())
+  outletId String
+  code     String
+  @@unique([outletId, code])
+}
+
+model MenuCategory {
+  id        String @id @default(uuid())
+  companyId String
+  nameEn    String
+  @@unique([companyId, nameEn])
+}
+
+model MenuItem {
+  id          String        @id @default(uuid())
+  companyId   String
+  code        String
+  nameEn      String?
+  nameHi      String?
+  categoryId  String
+  stationCode String?
+  active      Boolean       @default(true)
+  isMrp       Boolean       @default(false)
+  mrpPaise    Int?
+  portions    MenuPortion[]
+  @@unique([companyId, code])
+}
+
+model MenuPortion {
+  id         String               @id @default(uuid())
+  menuItemId String
+  name       String
+  menuItem   MenuItem             @relation(fields: [menuItemId], references: [id])
+  rates      PortionRate[]
+  overrides  OutletRateOverride[]
+}
+
+model PortionRate {
+  portionId String
+  areaType  AreaType
+  ratePaise Int
+  portion   MenuPortion @relation(fields: [portionId], references: [id])
+  @@id([portionId, areaType])
+}
+
+model OutletRateOverride {
+  outletId  String
+  portionId String
+  areaType  AreaType
+  ratePaise Int
+  portion   MenuPortion @relation(fields: [portionId], references: [id])
+  @@id([outletId, portionId, areaType])
+}
+
+model PricingRule {
+  id          String   @id @default(uuid())
+  companyId   String
+  outletId    String
+  areaType    AreaType
+  categoryId  String
+  amountPaise Int
+  active      Boolean  @default(true)
+}
+
+model MenuAvailability {
+  outletId   String
+  menuItemId String
+  available  Boolean
+  @@id([outletId, menuItemId])
+}
+
+model Order {
+  id            String      @id @default(uuid())
+  companyId     String
+  outletId      String
+  tableId       String?
+  channel       Channel
+  takenById     String?
+  orderNumber   String
+  clientOrderId String
+  localSeq      Int?
+  takenAt       DateTime
+  receivedAt    DateTime    @default(now())
+  status        String      @default("PLACED")
+  totalPaise        Int
+  cancelReason      String?
+  statusChangedById String?
+  statusChangedAt   DateTime?
+  items         OrderItem[]
+  @@unique([outletId, clientOrderId])
+  @@unique([outletId, orderNumber])
+}
+
+model OrderItem {
+  id                String          @id @default(uuid())
+  orderId           String
+  lineNo            Int
+  menuItemId        String
+  portionId         String
+  nameSnapshot      String
+  portionSnapshot   String
+  qty               Int
+  ratePaise         Int
+  surchargePaise    Int
+  lineTotalPaise    Int
+  note              String?
+  checkAvailability Boolean         @default(false)
+  order             Order           @relation(fields: [orderId], references: [id])
+  tickets           KitchenTicket[]
+}
+
+model KitchenTicket {
+  id          String    @id @default(uuid())
+  orderItemId String
+  outletId    String
+  stationId   String
+  sequenceNo  Int
+  status      String    @default("WAITING")
+  createdAt   DateTime  @default(now())
+  orderItem   OrderItem @relation(fields: [orderItemId], references: [id])
+  @@index([outletId, stationId, status, sequenceNo])
+}
+
+model DailyCounter {
+  key   String @id
+  value Int
+}

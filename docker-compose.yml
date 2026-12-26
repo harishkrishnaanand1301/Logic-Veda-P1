@@ -1,0 +1,34 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: tableturn
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      retries: 20
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: tableturn-backend
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/tableturn
+      JWT_SECRET: ${JWT_SECRET:-}
+      ENABLE_QR_ORDERS: ${ENABLE_QR_ORDERS:-false}
+    command: sh -c "npm run db:migrate && npm start"
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+
+volumes:
+  db-data:
